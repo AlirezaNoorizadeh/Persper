@@ -1,7 +1,20 @@
+# 🪞 Persper
 
-# Persper 🚀
+> **A lightweight, terminal-based Automated Mirror & Anti-Sanction Helper for Linux servers.**
 
-A lightweight, terminal-based Automated Mirror & Anti-Sanction Helper designed for Linux servers. Persper simplifies package manager mirror selection, Docker registry configuration, and dev tool setup with interactive benchmarking and zero-downtime execution.
+<p align="center">
+  <img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian-E95420?logo=ubuntu&logoColor=white" alt="OS Support">
+  <img src="https://img.shields.io/badge/Shell-Bash-4EAA25?logo=gnu-bash&logoColor=white" alt="Bash">
+  <img src="https://img.shields.io/badge/Support-Docker%20%7C%20APT-2496ED?logo=docker&logoColor=white" alt="Docker & APT">
+  <a href="./LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License">
+  </a>
+  <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen.svg" alt="PRs Welcome">
+</p>
+
+---
+
+Persper simplifies package manager mirror selection, Docker registry configuration, and dev tool setup with interactive benchmarking and zero-downtime execution.
 
 ---
 
@@ -46,7 +59,7 @@ sudo ./persper.sh
 * ⚡ **Latency Benchmarking** - Automatically tests HTTP response times across mirrors
 * 🇮🇷 **Iranian Mirror Support** - 15+ pre-configured Iranian APT repository mirrors
 * 🌐 **Global Mirror Support** - Access to official and international high-speed mirrors
-* 💾 **Automatic Backups** - Creates safety backups (`sources.list.bak_mirror_tool`) before applying changes
+- 💾 **Automatic Backups** - Creates safety backups (`sources.list.bak_persper` or `ubuntu.sources.bak_persper`) before applying changes.
 
 ### Container Engine (Docker)
 
@@ -140,8 +153,8 @@ sudo ./persper.sh
 
 ### Operating Systems
 
-* Ubuntu (18.04 LTS, 20.04 LTS, 22.04 LTS, 24.04 LTS)
-* Debian (10 Buster, 11 Bullseye, 12 Bookworm)
+- Ubuntu (18.04 LTS, 20.04 LTS, 22.04 LTS, 24.04 LTS with DEB822 support)
+- Debian (10 Buster, 11 Bullseye, 12 Bookworm)
 
 ### Development Runtimes
 
@@ -181,7 +194,7 @@ sudo ./persper.sh
 
 ---
 
-## 📜 License [](https://www.google.com/search?q=LICENSE)
+## 📜 License [![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 This project is licensed under the MIT License.
 

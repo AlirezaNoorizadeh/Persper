@@ -17,11 +17,13 @@ NC='\033[0m' # No Color
 
 # File Paths
 APT_BACKUP_PATH="/etc/apt/sources.list.bak_persper"
+APT_SOURCES_DEB822="/etc/apt/sources.list.d/ubuntu.sources"
+APT_DEB822_BACKUP="/etc/apt/sources.list.d/ubuntu.sources.bak_persper"
 DOCKER_DAEMON_PATH="/etc/docker/daemon.json"
 DOCKER_BACKUP_PATH="/etc/docker/daemon.json.bak_persper"
 GITHUB_MIRRORS_URL="https://raw.githubusercontent.com/AlirezaNoorizadeh/Persper/main/mirrors.json"
 
-# 15 Iranian APT Mirrors
+# Default APT Mirrors
 APT_MIRRORS_IRAN=(
     "http://mirror.arvancloud.ir/ubuntu/"
     "http://ir.archive.ubuntu.com/ubuntu/"
@@ -40,7 +42,6 @@ APT_MIRRORS_IRAN=(
     "http://mirror.iauctb.ac.ir/ubuntu/"
 )
 
-# Global / Default Official APT Mirrors
 APT_MIRRORS_GLOBAL=(
     "http://archive.ubuntu.com/ubuntu/"
     "http://us.archive.ubuntu.com/ubuntu/"
@@ -49,7 +50,7 @@ APT_MIRRORS_GLOBAL=(
     "http://ports.ubuntu.com/ubuntu-ports/"
 )
 
-# 15 Iranian Docker Registry Mirrors
+# Default Docker Mirrors
 DOCKER_MIRRORS_IRAN=(
     "https://docker.arvancloud.ir"
     "https://docker.mobinhost.com"
@@ -68,7 +69,6 @@ DOCKER_MIRRORS_IRAN=(
     "https://docker.chapaar.ir"
 )
 
-# Global / Default Official Docker Registries
 DOCKER_MIRRORS_GLOBAL=(
     "https://registry-1.docker.io"
     "https://ghcr.io"
@@ -89,6 +89,17 @@ fetch_remote_mirrors() {
                 if [ ${#REMOTE_DOCKER[@]} -gt 0 ]; then DOCKER_MIRRORS_IRAN=("${REMOTE_DOCKER[@]}"); fi
             fi
         fi
+    fi
+}
+
+# Read user input safely when piped via curl | bash
+read_input() {
+    local prompt="$1"
+    local var_name="$2"
+    if [ -t 0 ]; then
+        read -rp "$prompt" "$var_name"
+    else
+        read -rp "$prompt" "$var_name" < /dev/tty
     fi
 }
 
@@ -114,10 +125,9 @@ check_root() {
 
 pause_screen() {
     echo ""
-    read -rp "Press [Enter] to continue..."
+    read_input "Press [Enter] to continue..." unused
 }
 
-# Measure HTTP Response Time with Hard Timeout to prevent freezing
 test_latency() {
     local url="$1"
     local time_cost
@@ -129,7 +139,6 @@ test_latency() {
     fi
 }
 
-# Ping & Sort Mirrors
 ping_and_sort_mirrors() {
     local -n input_list=$1
     local suffix="$2"
@@ -167,11 +176,61 @@ ping_and_sort_mirrors() {
     return 0
 }
 
-# ==========================================
-# Section 1: APT Package Manager
-# ==========================================
+apply_apt_mirror() {
+    local selected_mirror="$1"
+    local codename
+    codename=$(lsb_release -cs 2>/dev/null || echo "jammy")
+
+    # Handle Ubuntu 24.04+ (DEB822 format)
+    if [ -f "$APT_SOURCES_DEB822" ]; then
+        if [ ! -f "$APT_DEB822_BACKUP" ]; then
+            cp "$APT_SOURCES_DEB822" "$APT_DEB822_BACKUP"
+            echo -e "${GREEN}[✓] DEB822 Backup created at $APT_DEB822_BACKUP${NC}"
+        fi
+        cat <<EOF > "$APT_SOURCES_DEB822"
+Types: deb
+URIs: $selected_mirror
+Suites: $codename $codename-updates $codename-backports $codename-security
+Components: main restricted universe multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+        echo -e "\n${GREEN}[✓] Applied APT mirror to DEB822 config ($APT_SOURCES_DEB822)${NC}"
+    else
+        # Legacy sources.list
+        if [ ! -f "$APT_BACKUP_PATH" ]; then
+            cp /etc/apt/sources.list "$APT_BACKUP_PATH"
+            echo -e "${GREEN}[✓] Backup created at $APT_BACKUP_PATH${NC}"
+        fi
+        cat <<EOF > /etc/apt/sources.list
+# Configured by Persper Tool
+deb $selected_mirror $codename main restricted universe multiverse
+deb $selected_mirror $codename-updates main restricted universe multiverse
+deb $selected_mirror $codename-backports main restricted universe multiverse
+deb $selected_mirror $codename-security main restricted universe multiverse
+EOF
+        echo -e "\n${GREEN}[✓] Applied APT mirror: $selected_mirror${NC}"
+    fi
+}
+
+restore_apt_backup() {
+    local restored=0
+    if [ -f "$APT_DEB822_BACKUP" ]; then
+        cp "$APT_DEB822_BACKUP" "$APT_SOURCES_DEB822"
+        echo -e "${GREEN}[✓] Original ubuntu.sources restored.${NC}"
+        restored=1
+    fi
+    if [ -f "$APT_BACKUP_PATH" ]; then
+        cp "$APT_BACKUP_PATH" /etc/apt/sources.list
+        echo -e "${GREEN}[✓] Original sources.list restored.${NC}"
+        restored=1
+    fi
+    if [ "$restored" -eq 0 ]; then
+        echo -e "${RED}[!] Backup file not found.${NC}"
+    fi
+}
+
 configure_apt_interactive() {
-    local target_type="$1" # "IRAN" or "GLOBAL"
+    local target_type="$1"
     if [ "$target_type" == "IRAN" ]; then
         ping_and_sort_mirrors APT_MIRRORS_IRAN ""
     else
@@ -185,42 +244,23 @@ configure_apt_interactive() {
     fi
 
     echo -e "\n${BOLD}Select an APT mirror (Sorted by lowest latency):${NC}"
-    echo -e "${BLUE}[i] Note: Selecting a mirror will automatically backup your current configuration to ${APT_BACKUP_PATH}${NC}\n"
+    echo -e "${BLUE}[i] Note: Selecting a mirror will automatically backup your active configuration.${NC}\n"
     
     for i in "${!SORTED_MIRRORS[@]}"; do
         echo -e "  ${CYAN}$((i+1)))${NC} ${SORTED_MIRRORS[$i]} ${GREEN}(${SORTED_LATENCIES[$i]} ms)${NC}"
     done
     echo -e "  ${BRED}0) Cancel (Return to APT Menu without changes)${NC}"
     echo ""
-    read -rp "Enter selection [0-${#SORTED_MIRRORS[@]}]: " m_choice
+    read_input "Enter selection [0-${#SORTED_MIRRORS[@]}]: " m_choice
 
-    if [ "$m_choice" -eq 0 ]; then
+    if [ "$m_choice" == "0" ]; then
         echo -e "${YELLOW}[!] Operation canceled.${NC}"
         pause_screen
         return
     fi
 
-    if [[ "$m_choice" -ge 1 && "$m_choice" -le "${#SORTED_MIRRORS[@]}" ]]; then
-        local selected_mirror="${SORTED_MIRRORS[$((m_choice-1))]}"
-        
-        if [ ! -f "$APT_BACKUP_PATH" ]; then
-            cp /etc/apt/sources.list "$APT_BACKUP_PATH"
-            echo -e "${GREEN}[✓] Backup created at $APT_BACKUP_PATH${NC}"
-        else
-            echo -e "${BLUE}[i] Original backup exists at $APT_BACKUP_PATH${NC}"
-        fi
-
-        local codename
-        codename=$(lsb_release -cs 2>/dev/null || echo "jammy")
-
-        cat <<EOF > /etc/apt/sources.list
-# Configured by Mirror Tool
-deb $selected_mirror $codename main restricted universe multiverse
-deb $selected_mirror $codename-updates main restricted universe multiverse
-deb $selected_mirror $codename-backports main restricted universe multiverse
-deb $selected_mirror $codename-security main restricted universe multiverse
-EOF
-        echo -e "\n${GREEN}[✓] Applied APT mirror: $selected_mirror${NC}"
+    if [[ "$m_choice" =~ ^[0-9]+$ ]] && [[ "$m_choice" -ge 1 && "$m_choice" -le "${#SORTED_MIRRORS[@]}" ]]; then
+        apply_apt_mirror "${SORTED_MIRRORS[$((m_choice-1))]}"
     else
         echo -e "${RED}Invalid selection.${NC}"
     fi
@@ -233,30 +273,28 @@ menu_system_os() {
         echo -e "${YELLOW}[ Section 1: System Package Manager (APT) ]${NC}\n"
         echo "1) Benchmark, sort, select & backup APT mirror (Iran Mirrors)"
         echo "2) Benchmark, sort, select & backup APT mirror (Global / Default)"
-        echo "3) View current /etc/apt/sources.list"
-        echo "4) Restore original sources.list from backup"
+        echo "3) View current APT sources configuration"
+        echo "4) Restore original APT sources from backup"
         echo "5) Clean APT cache & update index (apt clean && apt update)"
         echo -e "${BRED}0) Back to Main Menu${NC}"
         echo ""
-        read -rp "Select option [0-5]: " choice
+        read_input "Select option [0-5]: " choice
 
         case $choice in
             1) configure_apt_interactive "IRAN" ;;
             2) configure_apt_interactive "GLOBAL" ;;
             3) 
-                echo -e "\n${BLUE}--- Current /etc/apt/sources.list ---${NC}"
-                cat /etc/apt/sources.list 2>/dev/null
-                pause_screen 
-                ;;
-            4) 
-                if [ -f "$APT_BACKUP_PATH" ]; then
-                    cp "$APT_BACKUP_PATH" /etc/apt/sources.list
-                    echo -e "${GREEN}[✓] Original sources.list restored.${NC}"
+                echo -e "\n${BLUE}--- Current APT Configuration ---${NC}"
+                if [ -f "$APT_SOURCES_DEB822" ]; then
+                    echo -e "${CYAN}[DEB822 File: $APT_SOURCES_DEB822]${NC}"
+                    cat "$APT_SOURCES_DEB822" 2>/dev/null
                 else
-                    echo -e "${RED}[!] Backup file not found.${NC}"
+                    echo -e "${CYAN}[Classic File: /etc/apt/sources.list]${NC}"
+                    cat /etc/apt/sources.list 2>/dev/null
                 fi
                 pause_screen 
                 ;;
+            4) restore_apt_backup; pause_screen ;;
             5) apt clean && apt update; pause_screen ;;
             0) return ;;
             *) echo -e "${RED}Invalid option!${NC}"; sleep 1 ;;
@@ -264,11 +302,8 @@ menu_system_os() {
     done
 }
 
-# ==========================================
-# Section 2: Docker Registry Mirror
-# ==========================================
 configure_docker_interactive() {
-    local target_type="$1" # "IRAN" or "GLOBAL"
+    local target_type="$1"
     if [ "$target_type" == "IRAN" ]; then
         ping_and_sort_mirrors DOCKER_MIRRORS_IRAN "/v2/"
     else
@@ -292,7 +327,7 @@ configure_docker_interactive() {
     fi
     echo -e "  ${BRED}0) Cancel (Return to Docker Menu without changes)${NC}"
     echo ""
-    read -rp "Enter selection: " m_choice
+    read_input "Enter selection: " m_choice
 
     if [ "$m_choice" == "0" ]; then
         echo -e "${YELLOW}[!] Operation canceled.${NC}"
@@ -304,8 +339,6 @@ configure_docker_interactive() {
     if [ -f "$DOCKER_DAEMON_PATH" ] && [ ! -f "$DOCKER_BACKUP_PATH" ]; then
         cp "$DOCKER_DAEMON_PATH" "$DOCKER_BACKUP_PATH"
         echo -e "${GREEN}[✓] Backup created at $DOCKER_BACKUP_PATH${NC}"
-    elif [ -f "$DOCKER_BACKUP_PATH" ]; then
-        echo -e "${BLUE}[i] Backup already exists at $DOCKER_BACKUP_PATH${NC}"
     fi
 
     local selected_array=""
@@ -346,7 +379,7 @@ menu_docker() {
         echo "5) Restart Docker service (systemctl restart docker)"
         echo -e "${BRED}0) Back to Main Menu${NC}"
         echo ""
-        read -rp "Select option [0-5]: " choice
+        read_input "Select option [0-5]: " choice
 
         case $choice in
             1) configure_docker_interactive "IRAN" ;;
@@ -375,9 +408,6 @@ menu_docker() {
     done
 }
 
-# ==========================================
-# Section 3: Dev Tools (Pip, NPM, Go)
-# ==========================================
 menu_pip() {
     while true; do
         print_banner
@@ -387,7 +417,7 @@ menu_pip() {
         echo "3) View current Pip configuration (~/.pip/pip.conf)"
         echo -e "${BRED}0) Back${NC}"
         echo ""
-        read -rp "Select option [0-3]: " choice
+        read_input "Select option [0-3]: " choice
         case $choice in
             1)
                 mkdir -p ~/.pip
@@ -425,7 +455,7 @@ menu_npm() {
         echo "3) View current NPM registry configuration"
         echo -e "${BRED}0) Back${NC}"
         echo ""
-        read -rp "Select option [0-3]: " choice
+        read_input "Select option [0-3]: " choice
         case $choice in
             1)
                 if command -v npm &> /dev/null; then
@@ -469,7 +499,7 @@ menu_go() {
         echo "3) View current GOPROXY configuration"
         echo -e "${BRED}0) Back${NC}"
         echo ""
-        read -rp "Select option [0-3]: " choice
+        read_input "Select option [0-3]: " choice
         case $choice in
             1)
                 if command -v go &> /dev/null; then
@@ -513,7 +543,7 @@ menu_dev_tools() {
         echo "3) Manage Golang GOPROXY Mirror"
         echo -e "${BRED}0) Back to Main Menu${NC}"
         echo ""
-        read -rp "Select option [0-3]: " choice
+        read_input "Select option [0-3]: " choice
 
         case $choice in
             1) menu_pip ;;
@@ -525,9 +555,6 @@ menu_dev_tools() {
     done
 }
 
-# ==========================================
-# Section 4: Diagnostics
-# ==========================================
 robust_network_check() {
     echo -e "\n${YELLOW}[+] Running Multi-Layer Network Diagnostics...${NC}\n"
 
@@ -566,7 +593,7 @@ menu_diagnostics() {
         echo "5) Run robust multi-layer network check"
         echo -e "${BRED}0) Back to Main Menu${NC}"
         echo ""
-        read -rp "Select option [0-5]: " choice
+        read_input "Select option [0-5]: " choice
 
         case $choice in
             1) ping_and_sort_mirrors APT_MIRRORS_IRAN ""; pause_screen ;;
@@ -580,15 +607,12 @@ menu_diagnostics() {
     done
 }
 
-# ==========================================
-# Section 5: One-Click Auto Config Screen
-# ==========================================
 execute_one_click() {
-    local target_mode="$1" # "IRAN" or "GLOBAL"
+    local target_mode="$1"
     print_banner
-    echo -e "${YELLOW}[ Confirmation: One-Click Auto Config (Auto-detect & apply APT, Docker, Pip, NPM & Go) - Mode: $target_mode ]${NC}\n"
+    echo -e "${YELLOW}[ Confirmation: One-Click Auto Config - Mode: $target_mode ]${NC}\n"
     echo -e "${BOLD}This process will automatically perform the following operations:${NC}"
-    echo "  • Create backups of /etc/apt/sources.list and /etc/docker/daemon.json"
+    echo "  • Create backups of APT and Docker configs"
     
     if [ "$target_mode" == "IRAN" ]; then
         echo "  • Test & set fastest Iranian APT repository mirror"
@@ -605,14 +629,12 @@ execute_one_click() {
     fi
     echo "  • Automatically restart Docker service"
     echo ""
-    read -rp "Are you sure you want to proceed? [y/N]: " confirm
+    read_input "Are you sure you want to proceed? [y/N]: " confirm
 
     if [[ "$confirm" == "y" || "$confirm" == "Y" ]]; then
         echo -e "\n${YELLOW}[+] Executing Auto-Configuration ($target_mode)...${NC}"
         
-        # APT Backup & Config
-        if [ ! -f "$APT_BACKUP_PATH" ]; then cp /etc/apt/sources.list "$APT_BACKUP_PATH"; fi
-        
+        # APT Config
         if [ "$target_mode" == "IRAN" ]; then
             ping_and_sort_mirrors APT_MIRRORS_IRAN "" &>/dev/null
         else
@@ -620,17 +642,10 @@ execute_one_click() {
         fi
 
         if [ ${#SORTED_MIRRORS[@]} -gt 0 ]; then
-            local best_apt="${SORTED_MIRRORS[0]}"
-            local codename
-            codename=$(lsb_release -cs 2>/dev/null || echo "jammy")
-            cat <<EOF > /etc/apt/sources.list
-deb $best_apt $codename main restricted universe multiverse
-deb $best_apt $codename-updates main restricted universe multiverse
-EOF
-            echo -e "${GREEN}[✓] APT configured with $best_apt${NC}"
+            apply_apt_mirror "${SORTED_MIRRORS[0]}"
         fi
 
-        # Docker Backup & Config
+        # Docker Config
         mkdir -p /etc/docker
         if [ -f "$DOCKER_DAEMON_PATH" ] && [ ! -f "$DOCKER_BACKUP_PATH" ]; then cp "$DOCKER_DAEMON_PATH" "$DOCKER_BACKUP_PATH"; fi
 
@@ -673,12 +688,12 @@ EOF
 one_click_menu() {
     while true; do
         print_banner
-        echo -e "${YELLOW}[ Section 5: One-Click Auto Config (Auto-detect & apply APT, Docker, Pip, NPM & Go) ]${NC}\n"
+        echo -e "${YELLOW}[ Section 5: One-Click Auto Config ]${NC}\n"
         echo -e "  ${CYAN}1)${NC} Auto-Configure using ${GREEN}Iranian Mirrors${NC} (Best for Iranian Servers/Local Network)"
         echo -e "  ${CYAN}2)${NC} Auto-Configure using ${BLUE}Global / Default Mirrors${NC} (Best for Foreign VPS)"
         echo -e "${BRED}0) Back to Main Menu${NC}"
         echo ""
-        read -rp "Select option [0-2]: " choice
+        read_input "Select option [0-2]: " choice
 
         case $choice in
             1) execute_one_click "IRAN" ;;
@@ -689,16 +704,10 @@ one_click_menu() {
     done
 }
 
-# ==========================================
-# Main Menu Loop
-# ==========================================
 main_menu() {
-    fetch_remote_mirrors
-
     while true; do
         print_banner
         
-        # System Overview
         local os_name codename docker_ver pip_ver npm_ver go_ver
         os_name=$(lsb_release -ds 2>/dev/null || cat /etc/issue | head -n1)
         codename=$(lsb_release -cs 2>/dev/null || echo "N/A")
@@ -745,11 +754,11 @@ main_menu() {
         echo -e "${CYAN}2)${NC} Configure Docker Registry Mirror ${YELLOW}(Docker Hub Bypass: Iran & Global)${NC}"
         echo -e "${CYAN}3)${NC} Configure Dev Tools Mirror ${YELLOW}(Pip, NPM, Go: Iran & Global)${NC}"
         echo -e "${CYAN}4)${NC} Run Speed Test & Network Diagnostics ${YELLOW}(Iran & Global)${NC}"
-        echo -e "${CYAN}5)${NC} One-Click Auto Config ${YELLOW}(Auto-detect & apply APT, Docker, Pip, NPM & Go)(Iran & Global)${NC}"
+        echo -e "${CYAN}5)${NC} One-Click Auto Config ${YELLOW}(Auto-detect & apply APT, Docker, Pip, NPM & Go)${NC}"
         echo -e "${BRED}0) Exit${NC}"
         echo ""
         
-        read -rp "Enter choice: " main_choice
+        read_input "Enter choice: " main_choice
 
         case $main_choice in
             1) menu_system_os ;;
@@ -764,4 +773,5 @@ main_menu() {
 }
 
 check_root
+fetch_remote_mirrors
 main_menu
