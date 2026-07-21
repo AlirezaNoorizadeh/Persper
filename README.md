@@ -3,13 +3,13 @@
 > **A lightweight, terminal-based Automated Mirror & Anti-Sanction Helper for Linux servers.**
 
 <p align="center">
+  <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen.svg" alt="PRs Welcome">
   <img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian-E95420?logo=ubuntu&logoColor=white" alt="OS Support">
   <img src="https://img.shields.io/badge/Shell-Bash-4EAA25?logo=gnu-bash&logoColor=white" alt="Bash">
   <img src="https://img.shields.io/badge/Support-Docker%20%7C%20APT-2496ED?logo=docker&logoColor=white" alt="Docker & APT">
   <a href="./LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License">
   </a>
-  <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen.svg" alt="PRs Welcome">
 </p>
 
 ---

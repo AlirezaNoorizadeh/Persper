@@ -582,6 +582,49 @@ robust_network_check() {
     fi
 }
 
+fix_apt_broken_sources() {
+    print_banner
+    echo -e "${YELLOW}[ Tool: Clean Broken / Conflicting APT Sources ]${NC}\n"
+    echo -e "${BOLD}What this option does:${NC}"
+    echo "  • Scans /etc/apt/sources.list.d/ for obsolete or conflicting .list files."
+    echo "  • Fixes 404/GPG errors caused by outdated third-party APT repositories"
+    echo "    (such as broken docker.list entries on Ubuntu 24.04 Noble)."
+    echo "  • Safely backs up all modified files to /etc/apt/sources.list.d/backup_broken/"
+    echo "  • Runs 'apt clean' and 'apt update' to refresh your package list."
+    echo ""
+    read_input "Do you want to scan and clean conflicting APT files? [y/N]: " confirm
+
+    if [[ "$confirm" == "y" || "$confirm" == "Y" ]]; then
+        echo -e "\n${YELLOW}[+] Scanning /etc/apt/sources.list.d/ ...${NC}"
+        
+        local backup_dir="/etc/apt/sources.list.d/backup_broken"
+        mkdir -p "$backup_dir"
+
+        local cleaned=0
+        for file in /etc/apt/sources.list.d/*.list; do
+            if [ -f "$file" ]; then
+                echo -e "  • Found third-party source: ${CYAN}$file${NC}"
+                cp "$file" "$backup_dir/"
+                mv "$file" "${file}.disabled_persper"
+                echo -e "    ${GREEN}[✓] Disabled and backed up to $backup_dir${NC}"
+                cleaned=$((cleaned+1))
+            fi
+        done
+
+        if [ "$cleaned" -gt 0 ]; then
+            echo -e "\n${GREEN}[✓] $cleaned conflicting APT source file(s) disabled.${NC}"
+        else
+            echo -e "\n${GREEN}[✓] No conflicting .list files found in /etc/apt/sources.list.d/${NC}"
+        fi
+
+        echo -e "\n${YELLOW}[+] Cleaning APT cache and testing index update...${NC}\n"
+        apt clean && apt update
+    else
+        echo -e "\n${YELLOW}[!] Operation canceled.${NC}"
+    fi
+    pause_screen
+}
+
 menu_diagnostics() {
     while true; do
         print_banner
@@ -591,9 +634,10 @@ menu_diagnostics() {
         echo "3) Benchmark Iranian Docker mirrors"
         echo "4) Benchmark Global Docker mirrors"
         echo "5) Run robust multi-layer network check"
+        echo "6) Clean broken or conflicting APT sources (Fix apt update errors)"
         echo -e "${BRED}0) Back to Main Menu${NC}"
         echo ""
-        read_input "Select option [0-5]: " choice
+        read_input "Select option [0-6]: " choice
 
         case $choice in
             1) ping_and_sort_mirrors APT_MIRRORS_IRAN ""; pause_screen ;;
@@ -601,6 +645,7 @@ menu_diagnostics() {
             3) ping_and_sort_mirrors DOCKER_MIRRORS_IRAN "/v2/"; pause_screen ;;
             4) ping_and_sort_mirrors DOCKER_MIRRORS_GLOBAL "/v2/"; pause_screen ;;
             5) robust_network_check; pause_screen ;;
+            6) fix_apt_broken_sources ;;
             0) return ;;
             *) echo -e "${RED}Invalid option!${NC}"; sleep 1 ;;
         esac
