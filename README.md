@@ -18,6 +18,27 @@ Persper simplifies package manager mirror selection, Docker registry configurati
 
 ---
 
+## 🖼️ Preview
+
+An overview of Persper's interactive terminal user interface and its core configuration sections.
+
+### 🌟 Main Menu & System Overview
+![Main Menu](./assets/screenshot-main.jpg)
+
+---
+
+### ⚙️ Core Features & Configurations
+
+| 1. OS Package Manager | 2. Docker Registry Mirror | 3. Dev Tools Mirror |
+|:---:|:---:|:---:|
+| ![APT Manager](./assets/screenshot-apt.jpg) | ![Docker Mirror](./assets/screenshot-docker.jpg) | ![Dev Tools](./assets/screenshot-devtools.jpg) |
+
+| 4. Speed Test & Diagnostics | 5. One-Click Auto Config |
+|:---:|:---:|
+| ![Diagnostics](./assets/screenshot-diagnostics.jpg) | ![One-Click Config](./assets/screenshot-oneclick.jpg) |
+
+---
+
 ## 🚀 Getting Started
 
 ### Single File Structure
