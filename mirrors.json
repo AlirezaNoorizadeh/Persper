@@ -22,7 +22,9 @@
     "http://mirror.zarrinpal.com/ubuntu/",
     "http://mirrors.snapp.ir/ubuntu/",
     "http://mirror.isrg.ir/ubuntu/",
-    "http://mirrors.tda.ir/ubuntu/"
+    "http://mirrors.tda.ir/ubuntu/",
+    "https://mirror-linux.runflare.com/ubuntu/",
+    "https://ir.ubuntu.sindad.cloud/ubuntu/",
   ],
   "docker_iran": [
     "https://docker.arvancloud.ir",
@@ -45,6 +47,9 @@
     "https://registry.podspace.ir",
     "https://docker.hafez.io",
     "https://docker.roshan.ai",
-    "https://docker.snapp.ir"
+    "https://docker.snapp.ir",
+    "https://archive.ito.gov.ir/docker",
+    "https://docker.pouyanit.com",
+    "https://mirror-docker.runflare.com",
   ]
 }
